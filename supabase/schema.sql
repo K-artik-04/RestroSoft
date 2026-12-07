@@ -179,6 +179,14 @@ create table if not exists public.notifications (
   read boolean not null default false
 );
 
+grant usage on schema public to service_role;
+grant all privileges on all tables in schema public to service_role;
+grant all privileges on all sequences in schema public to service_role;
+alter default privileges in schema public
+  grant all privileges on tables to service_role;
+alter default privileges in schema public
+  grant all privileges on sequences to service_role;
+
 -- Enable Row Level Security (API routes use Service Role Key; anon read/realtime enabled for live sync)
 alter table public.restaurants enable row level security;
 alter table public.staff_users enable row level security;

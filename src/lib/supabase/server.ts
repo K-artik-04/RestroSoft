@@ -5,7 +5,7 @@ export function isSupabaseServerConfigured(): boolean {
   const key =
     process.env.SUPABASE_SECRET_KEY ||
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  return Boolean(url && key && !url.includes('lynerstjhgvcupjuqcpn'));
+  return Boolean(url && key);
 }
 
 export function getSupabaseServer(): SupabaseClient | null {
