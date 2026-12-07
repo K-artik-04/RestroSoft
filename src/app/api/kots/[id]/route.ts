@@ -37,7 +37,10 @@ export async function PATCH(
     if (error) throw error;
 
     if (body.notif) {
-      await sb.from('notifications').upsert(body.notif);
+      const { error: notificationError } = await sb
+        .from('notifications')
+        .upsert(body.notif);
+      if (notificationError) throw notificationError;
     }
     return NextResponse.json({ ok: true, mode: 'supabase' });
   } catch (err) {

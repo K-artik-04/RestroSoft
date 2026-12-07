@@ -50,7 +50,7 @@ export function createSeedData(): RestroData {
     roundOff: true,
     theme: 'dark' as const,
     footer: 'We look forward to serving you again.',
-    showPins: true,
+    showPins: false,
   };
 
   const profile = {

@@ -66,7 +66,7 @@ const EMPTY_RESTRO_DATA: RestroData = {
     roundOff: true,
     theme: 'dark',
     footer: '',
-    showPins: true,
+    showPins: false,
   },
   profile: {
     rname: 'RestroSoft',
@@ -356,6 +356,16 @@ export function RestroProvider({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(timer);
   }, []);
 
+  useEffect(() => {
+    const onSyncError = (event: Event) => {
+      const message = (event as CustomEvent<string>).detail;
+      toast(message || 'Could not sync changes to the server.');
+    };
+    window.addEventListener('restrosoft:sync-error', onSyncError);
+    return () =>
+      window.removeEventListener('restrosoft:sync-error', onSyncError);
+  }, [toast]);
+
   // Capacitor native shell (StatusBar, Network, Android Back button)
   useEffect(() => {
     let cleanup: (() => void) | undefined;
@@ -425,6 +435,52 @@ export function RestroProvider({ children }: { children: React.ReactNode }) {
       void sb.removeChannel(channel);
     };
   }, []);
+
+  useEffect(() => {
+    if (backendMode !== 'supabase' || !userId) return;
+
+    let cancelled = false;
+    let refreshing = false;
+    const refreshState = async () => {
+      if (refreshing) return;
+      refreshing = true;
+      try {
+        const res = await fetchBackendState();
+        if (
+          cancelled ||
+          res?.mode !== 'supabase' ||
+          res.authenticated !== true ||
+          !res.data
+        ) {
+          return;
+        }
+
+        const nextData = res.data;
+        const serialized = JSON.stringify(nextData);
+        setData((current) => {
+          if (JSON.stringify(current) === serialized) return current;
+          try {
+            localStorage.setItem(DATA_KEY, serialized);
+          } catch {
+            toast('Could not save server changes to this device.');
+          }
+          return nextData;
+        });
+      } finally {
+        refreshing = false;
+      }
+    };
+
+    // Private tables are not exposed to anonymous Realtime subscribers.
+    const interval = window.setInterval(() => {
+      void refreshState();
+    }, 15_000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [backendMode, toast, userId]);
 
   useEffect(() => {
     const onOnline = () => setOnline(true);
@@ -1874,15 +1930,28 @@ export function RestroProvider({ children }: { children: React.ReactNode }) {
       });
       setTimeout(() => {
         if (nextSettings) {
-          fireAndForgetApi('/api/sync', 'POST', {
-            entity: 'restaurant',
-            op: 'update',
-            patch: { settings: nextSettings },
-          });
+          void fetch('/api/sync', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              entity: 'restaurant',
+              op: 'update',
+              patch: { settings: nextSettings },
+            }),
+          })
+            .then(async (res) => {
+              if (!res.ok) {
+                const result = (await res.json()) as { error?: string };
+                toast(result.error || 'Could not save PIN visibility settings.');
+              }
+            })
+            .catch(() => {
+              toast('PIN visibility was saved on this device only; server sync failed.');
+            });
         }
       }, 0);
     },
-    [persist]
+    [persist, toast]
   );
 
   const saveUser = useCallback(

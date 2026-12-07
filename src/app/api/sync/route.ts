@@ -74,22 +74,50 @@ export async function POST(req: Request) {
       );
     }
 
+    if (
+      body.entity === 'restaurant' &&
+      body.patch.settings?.showPins !== undefined &&
+      auth.session?.role !== 'Admin'
+    ) {
+      const { data: current, error } = await sb
+        .from('restaurants')
+        .select('settings')
+        .eq('id', 'default')
+        .maybeSingle();
+      if (error) throw error;
+      if (
+        Boolean(current?.settings?.showPins) !==
+        body.patch.settings.showPins
+      ) {
+        return NextResponse.json(
+          { ok: false, error: 'Only an Admin can change PIN visibility.' },
+          { status: 403 }
+        );
+      }
+    }
+
     switch (body.entity) {
       case 'table':
         if (body.op === 'upsert') {
-          await sb.from('restaurant_tables').upsert(body.item);
+          const { error } = await sb.from('restaurant_tables').upsert(body.item);
+          if (error) throw error;
         } else {
-          await sb.from('restaurant_tables').delete().eq('id', body.id);
+          const { error } = await sb
+            .from('restaurant_tables')
+            .delete()
+            .eq('id', body.id);
+          if (error) throw error;
         }
         break;
       case 'inventory':
         if (body.op === 'upsert') {
-          await sb.from('inventory_items').upsert({
+          const { error } = await sb.from('inventory_items').upsert({
             ...body.item,
             updated_at: new Date().toISOString(),
           });
+          if (error) throw error;
           if (body.log) {
-            await sb.from('stock_logs').insert({
+            const { error: logError } = await sb.from('stock_logs').insert({
               at: body.log.at,
               inv_id: body.log.inv,
               name: body.log.name,
@@ -97,15 +125,20 @@ export async function POST(req: Request) {
               unit: body.log.unit,
               reason: body.log.reason,
             });
+            if (logError) throw logError;
           }
         } else {
-          await sb.from('inventory_items').delete().eq('id', body.id);
+          const { error } = await sb
+            .from('inventory_items')
+            .delete()
+            .eq('id', body.id);
+          if (error) throw error;
         }
         break;
       case 'customer':
         if (body.op === 'upsert') {
           const c = body.item;
-          await sb.from('customers').upsert({
+          const { error } = await sb.from('customers').upsert({
             id: c.id,
             name: c.name,
             phone: c.phone,
@@ -117,42 +150,79 @@ export async function POST(req: Request) {
             last_visit: c.last,
             note: c.note,
           });
+          if (error) throw error;
         } else {
-          await sb.from('customers').delete().eq('id', body.id);
+          const { error } = await sb
+            .from('customers')
+            .delete()
+            .eq('id', body.id);
+          if (error) throw error;
         }
         break;
       case 'employee':
         if (body.op === 'upsert') {
-          await sb.from('employees').upsert(body.item);
+          const { error } = await sb.from('employees').upsert(body.item);
+          if (error) throw error;
         } else {
-          await sb.from('employees').delete().eq('id', body.id);
+          const { error } = await sb
+            .from('employees')
+            .delete()
+            .eq('id', body.id);
+          if (error) throw error;
         }
         break;
       case 'attendance':
-        await sb.from('attendance').upsert(body.entries);
+        {
+          const { error } = await sb.from('attendance').upsert(body.entries);
+          if (error) throw error;
+        }
         break;
       case 'task':
         if (body.op === 'upsert') {
-          await sb.from('team_tasks').upsert(body.item);
+          const { error } = await sb.from('team_tasks').upsert(body.item);
+          if (error) throw error;
         } else {
-          await sb.from('team_tasks').delete().eq('id', body.id);
+          const { error } = await sb
+            .from('team_tasks')
+            .delete()
+            .eq('id', body.id);
+          if (error) throw error;
         }
         break;
       case 'user':
         if (body.op === 'upsert') {
-          await sb.from('staff_users').upsert(body.item);
+          const { error } = await sb.from('staff_users').upsert(body.item);
+          if (error) throw error;
         } else {
-          await sb.from('staff_users').delete().eq('id', body.id);
+          const { error } = await sb
+            .from('staff_users')
+            .delete()
+            .eq('id', body.id);
+          if (error) throw error;
         }
         break;
       case 'restaurant':
-        await sb
-          .from('restaurants')
-          .update({ ...body.patch, updated_at: new Date().toISOString() })
-          .eq('id', 'default');
+        {
+          const { data, error } = await sb
+            .from('restaurants')
+            .update({ ...body.patch, updated_at: new Date().toISOString() })
+            .eq('id', 'default')
+            .select('id')
+            .maybeSingle();
+          if (error) throw error;
+          if (!data) {
+            throw new Error('Restaurant settings were not saved.');
+          }
+        }
         break;
       case 'notifs':
-        await sb.from('notifications').update({ read: true }).eq('read', false);
+        {
+          const { error } = await sb
+            .from('notifications')
+            .update({ read: true })
+            .eq('read', false);
+          if (error) throw error;
+        }
         break;
     }
 

@@ -31,11 +31,12 @@ export async function PATCH(
     if (error) throw error;
 
     if (body.status === 'Cancelled') {
-      await sb
+      const { error: kotError } = await sb
         .from('kot_tickets')
         .delete()
         .eq('order_id', id)
         .neq('status', 'Served');
+      if (kotError) throw kotError;
     }
 
     return NextResponse.json({ ok: true, mode: 'supabase' });

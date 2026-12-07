@@ -400,6 +400,7 @@ export function ProfileView() {
 export function SettingsView() {
   const {
     data,
+    user,
     saveSettings,
     setTheme,
     setShowPins,
@@ -524,6 +525,7 @@ export function SettingsView() {
             onClick={() =>
               saveSettings({
                 ...form,
+                showPins: data.settings.showPins,
                 invoicePrefix:
                   (form.invoicePrefix.trim() || 'RST').toUpperCase(),
               })
@@ -553,15 +555,17 @@ export function SettingsView() {
                 </button>
               ))}
             </div>
-            <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
-              <input
-                type="checkbox"
-                checked={data.settings.showPins}
-                onChange={(e) => setShowPins(e.target.checked)}
-                className="accent-accent w-4 h-4"
-              />
-              Show PINs on the login screen (demo only)
-            </label>
+            {user?.role === 'Admin' && (
+              <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={data.settings.showPins}
+                  onChange={(e) => setShowPins(e.target.checked)}
+                  className="accent-accent w-4 h-4"
+                />
+                Show PINs on the login screen (demo only)
+              </label>
+            )}
           </div>
 
           <div className="bg-surface border border-line rounded-2xl p-4 space-y-3">

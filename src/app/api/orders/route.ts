@@ -139,14 +139,18 @@ export async function POST(req: Request) {
     }
 
     if (body.seq) {
-      await sb
+      const { error: seqError } = await sb
         .from('restaurants')
         .update({ seq: body.seq, updated_at: new Date().toISOString() })
         .eq('id', 'default');
+      if (seqError) throw seqError;
     }
 
     if (body.notif) {
-      await sb.from('notifications').upsert(body.notif);
+      const { error: notificationError } = await sb
+        .from('notifications')
+        .upsert(body.notif);
+      if (notificationError) throw notificationError;
     }
 
     return NextResponse.json({ ok: true, mode: 'supabase' });

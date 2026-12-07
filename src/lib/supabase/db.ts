@@ -17,13 +17,20 @@ import type {
   TeamTask,
 } from '@/types/restro';
 
+async function ensureNoSupabaseError(
+  query: PromiseLike<{ error: { message: string } | null }>
+): Promise<void> {
+  const { error } = await query;
+  if (error) throw error;
+}
+
 export async function seedDatabase(
   sb: SupabaseClient,
   data?: RestroData
 ): Promise<RestroData> {
   const d = data ?? createSeedData();
 
-  await sb.from('restaurants').upsert({
+  await ensureNoSupabaseError(sb.from('restaurants').upsert({
     id: 'default',
     seq: d.seq,
     sample: d.sample,
@@ -31,10 +38,10 @@ export async function seedDatabase(
     settings: d.settings,
     roles: d.roles,
     updated_at: new Date().toISOString(),
-  });
+  }));
 
   if (d.users.length) {
-    await sb.from('staff_users').upsert(
+    await ensureNoSupabaseError(sb.from('staff_users').upsert(
       d.users.map((u) => ({
         id: u.id,
         name: u.name,
@@ -42,11 +49,11 @@ export async function seedDatabase(
         pin: u.pin,
         active: u.active,
       }))
-    );
+    ));
   }
 
   if (d.tables.length) {
-    await sb.from('restaurant_tables').upsert(
+    await ensureNoSupabaseError(sb.from('restaurant_tables').upsert(
       d.tables.map((t) => ({
         id: t.id,
         name: t.name,
@@ -54,11 +61,11 @@ export async function seedDatabase(
         section: t.section,
         status: t.status,
       }))
-    );
+    ));
   }
 
   if (d.inventory.length) {
-    await sb.from('inventory_items').upsert(
+    await ensureNoSupabaseError(sb.from('inventory_items').upsert(
       d.inventory.map((i) => ({
         id: i.id,
         name: i.name,
@@ -69,11 +76,11 @@ export async function seedDatabase(
         cost: i.cost,
         supplier: i.supplier,
       }))
-    );
+    ));
   }
 
   if (d.menu.length) {
-    await sb.from('menu_items').upsert(
+    await ensureNoSupabaseError(sb.from('menu_items').upsert(
       d.menu.map((m) => ({
         id: m.id,
         name: m.name,
@@ -87,11 +94,11 @@ export async function seedDatabase(
         photo: m.photo,
         recipe: m.recipe,
       }))
-    );
+    ));
   }
 
   if (d.customers.length) {
-    await sb.from('customers').upsert(
+    await ensureNoSupabaseError(sb.from('customers').upsert(
       d.customers.map((c) => ({
         id: c.id,
         name: c.name,
@@ -104,11 +111,11 @@ export async function seedDatabase(
         last_visit: c.last,
         note: c.note,
       }))
-    );
+    ));
   }
 
   if (d.employees.length) {
-    await sb.from('employees').upsert(
+    await ensureNoSupabaseError(sb.from('employees').upsert(
       d.employees.map((e) => ({
         id: e.id,
         name: e.name,
@@ -118,7 +125,7 @@ export async function seedDatabase(
         salary: e.salary,
         joined: e.joined,
       }))
-    );
+    ));
   }
 
   const attRows: Array<{ day: string; emp_id: string; status: AttendanceCode }> =
@@ -129,11 +136,11 @@ export async function seedDatabase(
     });
   });
   if (attRows.length) {
-    await sb.from('attendance').upsert(attRows);
+    await ensureNoSupabaseError(sb.from('attendance').upsert(attRows));
   }
 
   if (d.orders.length) {
-    await sb.from('orders').upsert(
+    await ensureNoSupabaseError(sb.from('orders').upsert(
       d.orders.map((o) => ({
         id: o.id,
         no: o.no,
@@ -150,11 +157,11 @@ export async function seedDatabase(
         by: o.by,
         bill_id: o.billId ?? null,
       }))
-    );
+    ));
   }
 
   if (d.kots.length) {
-    await sb.from('kot_tickets').upsert(
+    await ensureNoSupabaseError(sb.from('kot_tickets').upsert(
       d.kots.map((k) => ({
         id: k.id,
         no: k.no,
@@ -166,11 +173,11 @@ export async function seedDatabase(
         at: k.at,
         source: k.source,
       }))
-    );
+    ));
   }
 
   if (d.bills.length) {
-    await sb.from('bills').upsert(
+    await ensureNoSupabaseError(sb.from('bills').upsert(
       d.bills.map((b) => ({
         id: b.id,
         no: b.no,
@@ -202,22 +209,22 @@ export async function seedDatabase(
         at: b.at,
         by: b.by,
       }))
-    );
+    ));
   }
 
   if (d.tasks.length) {
-    await sb.from('team_tasks').upsert(
+    await ensureNoSupabaseError(sb.from('team_tasks').upsert(
       d.tasks.map((t) => ({
         id: t.id,
         text: t.text,
         done: t.done,
         by: t.by,
       }))
-    );
+    ));
   }
 
   if (d.notifs.length) {
-    await sb.from('notifications').upsert(
+    await ensureNoSupabaseError(sb.from('notifications').upsert(
       d.notifs.map((n) => ({
         id: n.id,
         type: n.type,
@@ -225,7 +232,7 @@ export async function seedDatabase(
         at: n.at,
         read: n.read,
       }))
-    );
+    ));
   }
 
   return d;
@@ -555,11 +562,13 @@ export async function fetchPublicBootstrapState(
 }
 
 export async function clearSampleDatabase(sb: SupabaseClient): Promise<void> {
-  const { data: rest } = await sb
+  const { data: rest, error } = await sb
     .from('restaurants')
     .select('seq')
     .eq('id', 'default')
     .maybeSingle();
+
+  if (error) throw error;
 
   const curSeq = (rest?.seq as RestroData['seq'] | undefined) || {
     order: 1000,
@@ -568,18 +577,18 @@ export async function clearSampleDatabase(sb: SupabaseClient): Promise<void> {
   };
 
   await Promise.all([
-    sb.from('orders').delete().neq('status', 'Open'),
-    sb.from('bills').delete().neq('id', ''),
-    sb.from('customers').delete().neq('id', ''),
-    sb.from('stock_logs').delete().gt('id', 0),
-    sb.from('notifications').delete().neq('id', ''),
-    sb
+    ensureNoSupabaseError(sb.from('orders').delete().neq('status', 'Open')),
+    ensureNoSupabaseError(sb.from('bills').delete().neq('id', '')),
+    ensureNoSupabaseError(sb.from('customers').delete().neq('id', '')),
+    ensureNoSupabaseError(sb.from('stock_logs').delete().gt('id', 0)),
+    ensureNoSupabaseError(sb.from('notifications').delete().neq('id', '')),
+    ensureNoSupabaseError(sb
       .from('restaurants')
       .update({
         seq: { ...curSeq, bill: 0 },
         sample: false,
         updated_at: new Date().toISOString(),
       })
-      .eq('id', 'default'),
+      .eq('id', 'default')),
   ]);
 }

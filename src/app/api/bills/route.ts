@@ -76,7 +76,7 @@ export async function POST(req: Request) {
     if (bErr) throw bErr;
 
     const o = body.order;
-    await sb.from('orders').upsert({
+    const { error: oErr } = await sb.from('orders').upsert({
       id: o.id,
       no: o.no,
       status: o.status,
@@ -92,10 +92,11 @@ export async function POST(req: Request) {
       by: o.by,
       bill_id: o.billId ?? b.id,
     });
+    if (oErr) throw oErr;
 
     if (body.kot) {
       const k = body.kot;
-      await sb.from('kot_tickets').upsert({
+      const { error: kErr } = await sb.from('kot_tickets').upsert({
         id: k.id,
         no: k.no,
         order_id: k.orderId,
@@ -106,10 +107,11 @@ export async function POST(req: Request) {
         at: k.at,
         source: k.source,
       });
+      if (kErr) throw kErr;
     }
 
     if (body.inventoryUpdates?.length) {
-      await sb.from('inventory_items').upsert(
+      const { error: inventoryError } = await sb.from('inventory_items').upsert(
         body.inventoryUpdates.map((i) => ({
           id: i.id,
           name: i.name,
@@ -122,10 +124,11 @@ export async function POST(req: Request) {
           updated_at: new Date().toISOString(),
         }))
       );
+      if (inventoryError) throw inventoryError;
     }
 
     if (body.stockLogs?.length) {
-      await sb.from('stock_logs').insert(
+      const { error: stockLogError } = await sb.from('stock_logs').insert(
         body.stockLogs.map((l) => ({
           at: l.at,
           inv_id: l.inv,
@@ -135,11 +138,12 @@ export async function POST(req: Request) {
           reason: l.reason,
         }))
       );
+      if (stockLogError) throw stockLogError;
     }
 
     if (body.customer) {
       const c = body.customer;
-      await sb.from('customers').upsert({
+      const { error: customerError } = await sb.from('customers').upsert({
         id: c.id,
         name: c.name,
         phone: c.phone,
@@ -151,17 +155,22 @@ export async function POST(req: Request) {
         last_visit: c.last,
         note: c.note,
       });
+      if (customerError) throw customerError;
     }
 
     if (body.seq) {
-      await sb
+      const { error: seqError } = await sb
         .from('restaurants')
         .update({ seq: body.seq, updated_at: new Date().toISOString() })
         .eq('id', 'default');
+      if (seqError) throw seqError;
     }
 
     if (body.notif) {
-      await sb.from('notifications').upsert(body.notif);
+      const { error: notificationError } = await sb
+        .from('notifications')
+        .upsert(body.notif);
+      if (notificationError) throw notificationError;
     }
 
     return NextResponse.json({ ok: true, mode: 'supabase' });
