@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">RestroSoft</string>
+    <string name="title_activity_main">RestroSoft</string>
+    <string name="package_name">com.aivensys.restrosoft</string>
+    <string name="custom_url_scheme">com.aivensys.restrosoft</string>
+</resources>

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>RestroSoft</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #070b14;
+      color: #eef2ff;
+      font-family: system-ui, -apple-system, sans-serif;
+      padding: 24px;
+      text-align: center;
+    }
+    .card {
+      max-width: 360px;
+      background: #0e1526;
+      border: 1px solid #1d2942;
+      border-radius: 20px;
+      padding: 28px;
+    }
+    .badge {
+      width: 52px;
+      height: 52px;
+      margin: 0 auto 14px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #10b981, #14b8a6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 22px;
+      color: #fff;
+    }
+    p {
+      color: #7c8ba6;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    button {
+      margin-top: 16px;
+      padding: 10px 20px;
+      border: 0;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #10b981, #14b8a6);
+      color: #fff;
+      font-weight: 700;
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="badge">R</div>
+    <h2 style="margin:0 0 8px;font-size:18px;">RestroSoft Mobile</h2>
+    <p>Waiting for the RestroSoft server. Make sure Next.js is running or set <code>CAPACITOR_SERVER_URL</code> in <code>.env.local</code>.</p>
+    <button onclick="location.reload()">Retry Connection</button>
+  </div>
+</body>
+</html>
