@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { verifySessionWithDb } from '@/lib/auth';
 import { getSupabaseServer } from '@/lib/supabase/server';
 import type {
+  AppNotification,
   Bill,
   Customer,
   InventoryItem,
@@ -32,13 +33,8 @@ export async function POST(req: Request) {
       inventoryUpdates?: InventoryItem[];
       stockLogs?: StockLogEntry[];
       customer?: Customer | null;
-      notif?: {
-        id: string;
-        type: string;
-        text: string;
-        at: number;
-        read: boolean;
-      };
+      notif?: AppNotification;
+      orderNotif?: AppNotification | null;
     };
 
     const b = body.bill;
@@ -102,9 +98,11 @@ export async function POST(req: Request) {
         order_id: k.orderId,
         order_no: k.orderNo,
         table_label: k.table,
+        order_type: k.orderType,
         items: k.items,
         status: k.status,
         at: k.at,
+        promised_at: k.promisedAt,
         source: k.source,
       });
       if (kErr) throw kErr;
@@ -171,6 +169,13 @@ export async function POST(req: Request) {
         .from('notifications')
         .upsert(body.notif);
       if (notificationError) throw notificationError;
+    }
+
+    if (body.orderNotif) {
+      const { error: orderNotificationError } = await sb
+        .from('notifications')
+        .upsert(body.orderNotif);
+      if (orderNotificationError) throw orderNotificationError;
     }
 
     return NextResponse.json({ ok: true, mode: 'supabase' });

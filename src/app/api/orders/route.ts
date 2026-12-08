@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { verifySessionWithDb } from '@/lib/auth';
 import { getSupabaseServer } from '@/lib/supabase/server';
-import type { KotTicket, Order } from '@/types/restro';
+import type { AppNotification, KotTicket, Order } from '@/types/restro';
 
 export async function GET() {
   const sb = getSupabaseServer();
@@ -41,13 +41,7 @@ export async function POST(req: Request) {
       order: Order;
       kot?: KotTicket | null;
       seq?: { order: number; kot: number; bill: number };
-      notif?: {
-        id: string;
-        type: string;
-        text: string;
-        at: number;
-        read: boolean;
-      };
+      notif?: AppNotification | null;
     };
 
     const o = body.order;
@@ -130,9 +124,11 @@ export async function POST(req: Request) {
         order_id: k.orderId,
         order_no: k.orderNo,
         table_label: k.table,
+        order_type: k.orderType,
         items: k.items,
         status: k.status,
         at: k.at,
+        promised_at: k.promisedAt,
         source: k.source,
       });
       if (kErr) throw kErr;

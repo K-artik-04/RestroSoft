@@ -2,7 +2,9 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   Bell,
+  ClipboardList,
   LogOut,
   Menu,
   Moon,
@@ -25,6 +27,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     user,
     view,
     setView,
+    canGoBack,
+    goBack,
     can,
     signOut,
     online,
@@ -50,13 +54,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         setDrawerOpen(false);
       }
     };
+    const onBack = (e: Event) => {
+      if (drawerOpen || dropdown) {
+        setDropdown(null);
+        setDrawerOpen(false);
+        e.preventDefault();
+      }
+    };
     document.addEventListener('click', onClick);
     document.addEventListener('keydown', onKey);
+    window.addEventListener('restrosoft:back', onBack);
     return () => {
       document.removeEventListener('click', onClick);
       document.removeEventListener('keydown', onKey);
+      window.removeEventListener('restrosoft:back', onBack);
     };
-  }, []);
+  }, [drawerOpen, dropdown]);
 
   if (!user) return null;
 
@@ -185,6 +198,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {/* Topbar */}
         <header className="sticky top-0 z-30 bg-surface/80 backdrop-blur-xl border-b border-line px-4 lg:px-6 h-16 flex items-center justify-between gap-3 no-print">
           <div className="flex items-center gap-3 min-w-0">
+            {canGoBack && (
+              <button
+                type="button"
+                onClick={goBack}
+                aria-label="Go back"
+                title="Go back"
+                className="w-9 h-9 shrink-0 rounded-xl border border-line bg-surface-2 flex items-center justify-center hover:border-accent transition cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
@@ -300,6 +324,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                               <QrCode className="w-4 h-4 text-sky-400" />
                             ) : n.type === 'bill' ? (
                               <Receipt className="w-4 h-4 text-emerald-400" />
+                            ) : n.type === 'order' ? (
+                              <ClipboardList className="w-4 h-4 text-amber-400" />
                             ) : (
                               <Bell className="w-4 h-4 text-amber-400" />
                             )}

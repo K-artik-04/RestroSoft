@@ -27,6 +27,7 @@ import type {
   AppSettings,
   GstMode,
   NavKey,
+  OrderType,
   RestaurantProfile,
   Role,
   ThemeMode,
@@ -411,6 +412,7 @@ export function SettingsView() {
   } = useRestro();
 
   const [form, setForm] = useState<AppSettings>(() => ({ ...data.settings }));
+  const serviceTypes: OrderType[] = ['Dine-in', 'Takeaway', 'Delivery'];
 
   const downloadBackup = () => {
     const a = document.createElement('a');
@@ -520,6 +522,45 @@ export function SettingsView() {
               Round bill total to the nearest rupee
             </label>
           </div>
+          {user?.role === 'Admin' && (
+            <div className="border-t border-line pt-3 space-y-3">
+              <div>
+                <h3 className="font-bold text-sm">Kitchen ready-time targets</h3>
+                <p className="text-[11px] text-muted">
+                  New KOTs get a promised ready time based on service type.
+                </p>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {serviceTypes.map((type) => (
+                  <label key={type} className="block">
+                    <span className="block text-xs font-semibold text-muted mb-1">
+                      {type} · min
+                    </span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={240}
+                      step={1}
+                      value={form.kotEtaMinutes[type]}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          kotEtaMinutes: {
+                            ...form.kotEtaMinutes,
+                            [type]: Math.max(
+                              1,
+                              Math.min(240, Number(e.target.value) || 1)
+                            ),
+                          },
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-line bg-surface text-xs font-mono"
+                    />
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
           <button
             type="button"
             onClick={() =>

@@ -25,7 +25,11 @@ import {
   logoutApi,
 } from '@/lib/apiClient';
 import { hapticTap, initCapacitorShell, isNativeApp } from '@/lib/capacitor';
-import { CAT_EMOJI, NAV_ITEMS } from '@/lib/constants';
+import {
+  CAT_EMOJI,
+  DEFAULT_KOT_ETA_MINUTES,
+  NAV_ITEMS,
+} from '@/lib/constants';
 import { createSeedData } from '@/lib/seed';
 import { getSupabaseBrowser } from '@/lib/supabase/client';
 import type {
@@ -67,6 +71,7 @@ const EMPTY_RESTRO_DATA: RestroData = {
     theme: 'dark',
     footer: '',
     showPins: false,
+    kotEtaMinutes: { ...DEFAULT_KOT_ETA_MINUTES },
   },
   profile: {
     rname: 'RestroSoft',
@@ -136,6 +141,7 @@ interface RestroContextValue {
   data: RestroData;
   user: StaffUser | null;
   view: NavKey;
+  canGoBack: boolean;
   pos: PosDraft;
   online: boolean;
   backendMode: 'local' | 'supabase';
@@ -144,6 +150,7 @@ interface RestroContextValue {
   receiptBillId: string | null;
   draftBill: Bill | null;
   setView: (v: NavKey) => void;
+  goBack: () => void;
   setPos: React.Dispatch<React.SetStateAction<PosDraft>>;
   setReceiptBillId: (id: string | null) => void;
   setDraftBill: (bill: Bill | null) => void;
@@ -252,7 +259,34 @@ function loadStoredData(): RestroData {
     if (raw) {
       const parsed = JSON.parse(raw) as RestroData;
       if (parsed && parsed.v === 3 && Array.isArray(parsed.menu)) {
-        return parsed;
+        const orders = Array.isArray(parsed.orders) ? parsed.orders : [];
+        return {
+          ...parsed,
+          settings: {
+            ...EMPTY_RESTRO_DATA.settings,
+            ...parsed.settings,
+            kotEtaMinutes: {
+              ...DEFAULT_KOT_ETA_MINUTES,
+              ...parsed.settings?.kotEtaMinutes,
+            },
+          },
+          kots: (parsed.kots || []).map((kot) => {
+            const orderType =
+              kot.orderType ||
+              orders.find((order) => order.id === kot.orderId)?.type ||
+              (kot.table === 'Takeaway' || kot.table === 'Delivery'
+                ? kot.table
+                : 'Dine-in');
+            return {
+              ...kot,
+              orderType,
+              promisedAt:
+                kot.promisedAt ||
+                kot.at +
+                  DEFAULT_KOT_ETA_MINUTES[orderType] * 60 * 1000,
+            };
+          }),
+        };
       }
     }
   } catch {
@@ -271,7 +305,8 @@ export function RestroProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [data, setData] = useState<RestroData>(EMPTY_RESTRO_DATA);
   const [userId, setUserId] = useState<string | null>(null);
-  const [view, setView] = useState<NavKey>('dashboard');
+  const [view, setViewState] = useState<NavKey>('dashboard');
+  const [canGoBack, setCanGoBack] = useState(false);
   const [pos, setPos] = useState<PosDraft>(() => createEmptyPosDraft());
   const [online, setOnline] = useState(true);
   const [backendMode, setBackendMode] = useState<'local' | 'supabase'>('local');
@@ -281,11 +316,81 @@ export function RestroProvider({ children }: { children: React.ReactNode }) {
   const [draftBill, setDraftBill] = useState<Bill | null>(null);
 
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const currentViewRef = useRef<NavKey>('dashboard');
+  const viewHistoryRef = useRef<NavKey[]>(['dashboard']);
+  const viewHistoryIndexRef = useRef(0);
 
   const toast = useCallback((msg: string) => {
     setToastMsg(msg);
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     toastTimerRef.current = setTimeout(() => setToastMsg(null), 2600);
+  }, []);
+
+  const setView = useCallback((nextView: NavKey) => {
+    const currentView = currentViewRef.current;
+    if (nextView === currentView) return;
+
+    const nextIndex = viewHistoryIndexRef.current + 1;
+    viewHistoryRef.current = viewHistoryRef.current.slice(0, nextIndex);
+    viewHistoryRef.current.push(nextView);
+    viewHistoryIndexRef.current = nextIndex;
+    currentViewRef.current = nextView;
+    setCanGoBack(nextIndex > 0);
+    setViewState(nextView);
+    if (typeof window !== 'undefined') {
+      window.history.pushState(
+        { restrosoftView: nextView, restrosoftViewIndex: nextIndex },
+        '',
+        window.location.href
+      );
+    }
+  }, []);
+
+  const resetNavigation = useCallback((nextView: NavKey) => {
+    viewHistoryRef.current = [nextView];
+    viewHistoryIndexRef.current = 0;
+    currentViewRef.current = nextView;
+    setCanGoBack(false);
+    setViewState(nextView);
+    if (typeof window !== 'undefined') {
+      const currentState =
+        window.history.state && typeof window.history.state === 'object'
+          ? window.history.state
+          : {};
+      window.history.replaceState(
+        {
+          ...currentState,
+          restrosoftView: nextView,
+          restrosoftViewIndex: 0,
+        },
+        '',
+        window.location.href
+      );
+    }
+  }, []);
+
+  const goBack = useCallback(() => {
+    if (typeof window === 'undefined') return;
+
+    if (document.querySelector('[role="dialog"][aria-modal="true"]')) {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+      );
+      return;
+    }
+
+    const backEvent = new Event('restrosoft:back', { cancelable: true });
+    window.dispatchEvent(backEvent);
+    if (backEvent.defaultPrevented) return;
+
+    if (viewHistoryIndexRef.current > 0) {
+      window.history.back();
+      return;
+    }
+
+    if (window.location.pathname.startsWith('/table/')) {
+      window.location.replace('/');
+    }
   }, []);
 
   const persist = useCallback(
@@ -307,6 +412,7 @@ export function RestroProvider({ children }: { children: React.ReactNode }) {
     const timer = setTimeout(() => {
       const initial = loadStoredData();
       setData(initial);
+      let initialView: NavKey = 'dashboard';
       try {
         const sid = localStorage.getItem(SESSION_KEY);
         if (sid) {
@@ -321,12 +427,13 @@ export function RestroProvider({ children }: { children: React.ReactNode }) {
                 : NAV_ITEMS.find((n) =>
                     (initial.roles[found.role] || []).includes(n.k)
                   )?.k ?? 'dashboard';
-            setView(allowed);
+            initialView = allowed;
           }
         }
       } catch {
         // ignore
       }
+      resetNavigation(initialView);
       setOnline(typeof navigator !== 'undefined' ? navigator.onLine : true);
       setIsNative(isNativeApp());
       setReady(true);
@@ -336,6 +443,7 @@ export function RestroProvider({ children }: { children: React.ReactNode }) {
           setBackendMode('supabase');
           if (res.authenticated === false) {
             setUserId(null);
+            resetNavigation('dashboard');
             try {
               localStorage.removeItem(SESSION_KEY);
             } catch {
@@ -354,6 +462,54 @@ export function RestroProvider({ children }: { children: React.ReactNode }) {
       });
     }, 0);
     return () => clearTimeout(timer);
+  }, [resetNavigation]);
+
+  useEffect(() => {
+    const restoreCurrentHistoryEntry = () => {
+      window.history.pushState(
+        {
+          ...window.history.state,
+          restrosoftView: currentViewRef.current,
+          restrosoftViewIndex: viewHistoryIndexRef.current,
+        },
+        '',
+        window.location.href
+      );
+    };
+
+    const onPopState = (event: PopStateEvent) => {
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) {
+        restoreCurrentHistoryEntry();
+        window.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+        );
+        return;
+      }
+
+      const backEvent = new Event('restrosoft:back', { cancelable: true });
+      window.dispatchEvent(backEvent);
+      if (backEvent.defaultPrevented) {
+        restoreCurrentHistoryEntry();
+        return;
+      }
+
+      const targetIndex = event.state?.restrosoftViewIndex;
+      if (
+        !Number.isInteger(targetIndex) ||
+        targetIndex < 0 ||
+        targetIndex >= viewHistoryRef.current.length
+      ) {
+        return;
+      }
+
+      const targetView = viewHistoryRef.current[targetIndex];
+      viewHistoryIndexRef.current = targetIndex;
+      currentViewRef.current = targetView;
+      setViewState(targetView);
+      setCanGoBack(targetIndex > 0);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
   useEffect(() => {
@@ -371,13 +527,14 @@ export function RestroProvider({ children }: { children: React.ReactNode }) {
     let cleanup: (() => void) | undefined;
     void initCapacitorShell({
       onNetworkChange: (connected) => setOnline(connected),
+      onBackButton: goBack,
     }).then((fn) => {
       cleanup = fn;
     });
     return () => {
       cleanup?.();
     };
-  }, []);
+  }, [goBack]);
 
   // Supabase Realtime multi-device live sync (POS <-> Kitchen KOT <-> Table QR)
   useEffect(() => {
@@ -574,15 +731,16 @@ export function RestroProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // ignore
       }
-      setView(firstAllowedView(found));
+      resetNavigation(firstAllowedView(found));
       void hapticTap('medium');
       return { ok: true };
     },
-    [backendMode, data.users, firstAllowedView]
+    [backendMode, data.users, firstAllowedView, resetNavigation]
   );
 
   const signOut = useCallback(() => {
     setUserId(null);
+    resetNavigation('dashboard');
     setPos(createEmptyPosDraft());
     try {
       localStorage.removeItem(SESSION_KEY);
@@ -590,7 +748,7 @@ export function RestroProvider({ children }: { children: React.ReactNode }) {
       // ignore
     }
     logoutApi();
-  }, []);
+  }, [resetNavigation]);
 
   const readAllNotifs = useCallback(() => {
     persist((d) => ({
@@ -620,13 +778,13 @@ export function RestroProvider({ children }: { children: React.ReactNode }) {
       loadOrderIntoPos(o);
       setView('pos');
     },
-    [data.orders, loadOrderIntoPos]
+    [data.orders, loadOrderIntoPos, setView]
   );
 
   const startOrderOnTable = useCallback((tableId: string) => {
     setPos({ ...createEmptyPosDraft(), tableId });
     setView('pos');
-  }, []);
+  }, [setView]);
 
   const addDishToPos = useCallback(
     (dishId: string) => {
@@ -742,6 +900,7 @@ export function RestroProvider({ children }: { children: React.ReactNode }) {
     let syncedOrder: Order | null = null;
     let syncedKot: RestroData['kots'][number] | null = null;
     let syncedSeq: RestroData['seq'] | null = null;
+    let orderNotif: RestroData['notifs'][number] | null = null;
 
     persist((d) => {
       const seq = { ...d.seq };
@@ -786,21 +945,38 @@ export function RestroProvider({ children }: { children: React.ReactNode }) {
 
       const tbl = d.tables.find((t) => t.id === order!.tableId);
       kotNo = ++seq.kot;
+      const kotAt = Date.now();
       const newKot = {
         id: uid('k'),
         no: kotNo,
         orderId: order.id,
         orderNo: order.no,
         table: tbl ? tbl.name : order.type,
+        orderType: order.type,
         items: unsent.map((x) => ({
           name: x.name,
           qty: x.qty - (x.sent || 0),
           note: x.note || '',
         })),
         status: 'New' as const,
-        at: Date.now(),
+        at: kotAt,
+        promisedAt:
+          kotAt + d.settings.kotEtaMinutes[order.type] * 60 * 1000,
         source: 'POS' as const,
       };
+
+      if (order.type !== 'Dine-in') {
+        orderNotif = {
+          id: uid('n'),
+          type: 'order',
+          text: `New ${order.type} order #${order.no} · KOT ${newKot.no} · ${newKot.items.reduce(
+            (total, item) => total + item.qty,
+            0
+          )} items`,
+          at: kotAt,
+          read: false,
+        };
+      }
 
       syncedOrder = order;
       syncedKot = newKot;
@@ -811,6 +987,7 @@ export function RestroProvider({ children }: { children: React.ReactNode }) {
         seq,
         orders,
         kots: [newKot, ...d.kots],
+        notifs: orderNotif ? [orderNotif, ...d.notifs].slice(0, 60) : d.notifs,
       };
     });
 
@@ -826,6 +1003,7 @@ export function RestroProvider({ children }: { children: React.ReactNode }) {
           order: syncedOrder,
           kot: syncedKot,
           seq: syncedSeq,
+          notif: orderNotif,
         });
       }
     }, 0);
@@ -919,6 +1097,7 @@ export function RestroProvider({ children }: { children: React.ReactNode }) {
 
       let finalBill: Bill | null = null;
       let syncPayload: Record<string, unknown> | null = null;
+      let orderNotif: RestroData['notifs'][number] | null = null;
 
       persist((d) => {
         const seq = { ...d.seq };
@@ -966,22 +1145,38 @@ export function RestroProvider({ children }: { children: React.ReactNode }) {
         let createdKot: RestroData['kots'][number] | null = null;
         if (unsent.length) {
           const tbl = d.tables.find((t) => t.id === order!.tableId);
+          const kotAt = Date.now();
           createdKot = {
             id: uid('k'),
             no: ++seq.kot,
             orderId: order.id,
             orderNo: order.no,
             table: tbl ? tbl.name : order.type,
+            orderType: order.type,
             items: unsent.map((x) => ({
               name: x.name,
               qty: x.qty - (x.sent || 0),
               note: x.note || '',
             })),
             status: 'New',
-            at: Date.now(),
+            at: kotAt,
+            promisedAt:
+              kotAt + d.settings.kotEtaMinutes[order.type] * 60 * 1000,
             source: 'POS',
           };
           kots = [createdKot, ...kots];
+          if (order.type !== 'Dine-in') {
+            orderNotif = {
+              id: uid('n'),
+              type: 'order',
+              text: `New ${order.type} order #${order.no} · KOT ${createdKot.no} · ${createdKot.items.reduce(
+                (total, item) => total + item.qty,
+                0
+              )} items`,
+              at: kotAt,
+              read: false,
+            };
+          }
         }
 
         const extra: Partial<Bill> =
@@ -1078,7 +1273,11 @@ export function RestroProvider({ children }: { children: React.ReactNode }) {
           at: Date.now(),
           read: false,
         };
-        const notifs = [notif, ...d.notifs].slice(0, 60);
+        const notifs = [
+          ...(orderNotif ? [orderNotif] : []),
+          notif,
+          ...d.notifs,
+        ].slice(0, 60);
 
         syncPayload = {
           bill,
@@ -1089,6 +1288,7 @@ export function RestroProvider({ children }: { children: React.ReactNode }) {
           stockLogs: newLogs,
           customer: touchedCustomer,
           notif,
+          orderNotif,
         };
 
         return {
@@ -1353,19 +1553,23 @@ export function RestroProvider({ children }: { children: React.ReactNode }) {
 
         const kotNo = ++seq.kot;
         const noteTrim = (params.note || '').trim();
+        const kotAt = Date.now();
         qrKot = {
           id: uid('k'),
           no: kotNo,
           orderId: order.id,
           orderNo: order.no,
           table: tbl.name,
+          orderType: order.type,
           items: lines.map((x) => ({
             name: x.m.name,
             qty: x.qty,
             note: noteTrim,
           })),
           status: 'New' as const,
-          at: Date.now(),
+          at: kotAt,
+          promisedAt:
+            kotAt + d.settings.kotEtaMinutes[order.type] * 60 * 1000,
           source: 'QR' as const,
         };
         const kots = [qrKot, ...d.kots];
@@ -2143,6 +2347,8 @@ export function RestroProvider({ children }: { children: React.ReactNode }) {
     setReceiptBillId,
     setDraftBill,
     toast,
+    canGoBack,
+    goBack,
     can,
     firstAllowedView,
     signIn,

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { DEFAULT_KOT_ETA_MINUTES } from '@/lib/constants';
 import { createSeedData } from '@/lib/seed';
 import type {
   AppNotification,
@@ -168,9 +169,11 @@ export async function seedDatabase(
         order_id: k.orderId,
         order_no: k.orderNo,
         table_label: k.table,
+        order_type: k.orderType,
         items: k.items,
         status: k.status,
         at: k.at,
+        promised_at: k.promisedAt,
         source: k.source,
       }))
     ));
@@ -397,9 +400,11 @@ export async function fetchRestroState(
     orderId: k.order_id,
     orderNo: Number(k.order_no),
     table: k.table_label,
+    orderType: k.order_type,
     items: k.items || [],
     status: k.status,
     at: Number(k.at),
+    promisedAt: Number(k.promised_at),
     source: k.source,
   }));
 
@@ -455,7 +460,13 @@ export async function fetchRestroState(
     seq: rest.seq,
     sample: Boolean(rest.sample),
     profile: rest.profile,
-    settings: rest.settings,
+    settings: {
+      ...rest.settings,
+      kotEtaMinutes: {
+        ...DEFAULT_KOT_ETA_MINUTES,
+        ...rest.settings?.kotEtaMinutes,
+      },
+    },
     roles: rest.roles,
     users,
     tables,
@@ -505,7 +516,13 @@ export async function fetchPublicBootstrapState(
     seq: rest.seq,
     sample: Boolean(rest.sample),
     profile: rest.profile,
-    settings: rest.settings,
+    settings: {
+      ...rest.settings,
+      kotEtaMinutes: {
+        ...DEFAULT_KOT_ETA_MINUTES,
+        ...rest.settings?.kotEtaMinutes,
+      },
+    },
     roles: rest.roles,
     users: (usersRes.data || []).map((u) => ({
       id: u.id,

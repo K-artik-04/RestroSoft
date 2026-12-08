@@ -146,9 +146,11 @@ export interface KotTicket {
   orderId: string;
   orderNo: number;
   table: string;
+  orderType: OrderType;
   items: KotItem[];
   status: KotStatus;
   at: number;
+  promisedAt: number;
   source: OrderSource;
 }
 
@@ -199,7 +201,7 @@ export interface Bill extends BillCalc {
 
 export interface AppNotification {
   id: string;
-  type: 'qr' | 'bill' | 'kot' | 'info';
+  type: 'qr' | 'bill' | 'kot' | 'order' | 'info';
   text: string;
   at: number;
   read: boolean;
@@ -250,6 +252,7 @@ export interface AppSettings {
   theme: ThemeMode;
   footer: string;
   showPins: boolean;
+  kotEtaMinutes: Record<OrderType, number>;
 }
 
 export interface RestroData {

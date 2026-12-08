@@ -1,4 +1,10 @@
-import type { NavKey, PermKey, Role } from '@/types/restro';
+import type { NavKey, OrderType, PermKey, Role } from '@/types/restro';
+
+export const DEFAULT_KOT_ETA_MINUTES: Record<OrderType, number> = {
+  'Dine-in': 20,
+  Takeaway: 20,
+  Delivery: 25,
+};
 
 export interface NavItem {
   k: NavKey;

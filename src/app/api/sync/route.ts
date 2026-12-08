@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { DEFAULT_KOT_ETA_MINUTES } from '@/lib/constants';
 import { verifySessionWithDb } from '@/lib/auth';
 import { getSupabaseServer } from '@/lib/supabase/server';
 import type {
@@ -76,8 +77,9 @@ export async function POST(req: Request) {
 
     if (
       body.entity === 'restaurant' &&
-      body.patch.settings?.showPins !== undefined &&
-      auth.session?.role !== 'Admin'
+      auth.session?.role !== 'Admin' &&
+      (body.patch.settings?.showPins !== undefined ||
+        body.patch.settings?.kotEtaMinutes !== undefined)
     ) {
       const { data: current, error } = await sb
         .from('restaurants')
@@ -85,12 +87,30 @@ export async function POST(req: Request) {
         .eq('id', 'default')
         .maybeSingle();
       if (error) throw error;
-      if (
-        Boolean(current?.settings?.showPins) !==
-        body.patch.settings.showPins
-      ) {
+      const currentSettings = current?.settings || {};
+      const requestedSettings = body.patch.settings;
+      const changesPinVisibility =
+        requestedSettings?.showPins !== undefined &&
+        Boolean(currentSettings.showPins) !== requestedSettings.showPins;
+      const currentEta = {
+        ...DEFAULT_KOT_ETA_MINUTES,
+        ...currentSettings.kotEtaMinutes,
+      };
+      const requestedEta = {
+        ...currentEta,
+        ...requestedSettings?.kotEtaMinutes,
+      };
+      const changesEta = Object.keys(DEFAULT_KOT_ETA_MINUTES).some(
+        (type) =>
+          currentEta[type as keyof typeof currentEta] !==
+          requestedEta[type as keyof typeof requestedEta]
+      );
+      if (changesPinVisibility || changesEta) {
         return NextResponse.json(
-          { ok: false, error: 'Only an Admin can change PIN visibility.' },
+          {
+            ok: false,
+            error: 'Only an Admin can change PIN visibility or KOT ETA targets.',
+          },
           { status: 403 }
         );
       }

@@ -3,10 +3,16 @@
 import React, { useEffect, useState } from 'react';
 import { Clock, Flame, Printer } from 'lucide-react';
 import { useRestro } from '@/context/RestroContext';
-import { ago, dayStart, fmtTime, minsAgo } from '@/lib/billing';
-import type { KotStatus, KotTicket } from '@/types/restro';
+import { ago, dayStart, fmtTime } from '@/lib/billing';
+import type { KotStatus, KotTicket, OrderType } from '@/types/restro';
 
 const COLS: KotStatus[] = ['New', 'Preparing', 'Ready', 'Served'];
+const SERVICE_FILTERS: Array<'All' | OrderType> = [
+  'All',
+  'Dine-in',
+  'Takeaway',
+  'Delivery',
+];
 const NEXT_LABEL: Record<Exclude<KotStatus, 'Served'>, string> = {
   New: 'Start cooking',
   Preparing: 'Mark ready',
@@ -49,6 +55,7 @@ export function KotView() {
   const { data, advanceKot } = useRestro();
   const [, setTick] = useState(0);
   const [printTicket, setPrintTicket] = useState<KotTicket | null>(null);
+  const [serviceFilter, setServiceFilter] = useState<'All' | OrderType>('All');
 
   useEffect(() => {
     const id = setInterval(() => setTick((t) => t + 1), 30000);
@@ -60,9 +67,16 @@ export function KotView() {
   const ticketsFor = (status: KotStatus) => {
     const filtered = data.kots
       .filter(
-        (k) => k.status === status && (status !== 'Served' || k.at >= t0)
+        (k) =>
+          k.status === status &&
+          (status !== 'Served' || k.at >= t0) &&
+          (serviceFilter === 'All' || k.orderType === serviceFilter)
       )
-      .sort((a, b) => (status === 'Served' ? b.at - a.at : a.at - b.at));
+      .sort((a, b) =>
+        status === 'Served'
+          ? b.at - a.at
+          : a.promisedAt - b.promisedAt || a.at - b.at
+      );
     return status === 'Served' ? filtered.slice(0, 8) : filtered;
   };
 
@@ -105,6 +119,25 @@ export function KotView() {
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs font-semibold text-muted">Service type:</span>
+        {SERVICE_FILTERS.map((filter) => (
+          <button
+            key={filter}
+            type="button"
+            aria-pressed={serviceFilter === filter}
+            onClick={() => setServiceFilter(filter)}
+            className={`px-3 py-1.5 rounded-full border text-xs font-bold transition cursor-pointer ${
+              serviceFilter === filter
+                ? 'bg-accent text-white border-accent shadow-sm'
+                : 'bg-surface border-line text-muted hover:text-ink hover:border-accent/50'
+            }`}
+          >
+            {filter}
+          </button>
+        ))}
+      </div>
+
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 items-start">
         {COLS.map((status) => {
           const list = ticketsFor(status);
@@ -127,7 +160,11 @@ export function KotView() {
               </div>
 
               {list.map((k) => {
-                const late = k.status !== 'Served' && minsAgo(k.at) >= 20;
+                const overdue =
+                  k.status !== 'Served' && Date.now() >= k.promisedAt;
+                const minsToPromise = Math.ceil(
+                  (k.promisedAt - Date.now()) / 60000
+                );
                 const tableTitle =
                   k.table === 'Takeaway' || k.table === 'Delivery'
                     ? k.table
@@ -139,7 +176,7 @@ export function KotView() {
                     className={`bg-surface border rounded-2xl p-3.5 shadow-md hover:-translate-y-0.5 transition-all duration-150 ${
                       style.cardBorder
                     } ${
-                      late
+                      overdue
                         ? 'border-rose-500/60 ring-1 ring-rose-500/30'
                         : 'border-line'
                     }`}
@@ -158,15 +195,37 @@ export function KotView() {
                           KOT {k.no} · Order #{k.orderNo}
                         </div>
                       </div>
-                      <span
-                        className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
-                          late
-                            ? 'bg-rose-500/20 text-rose-400 animate-pulse'
-                            : 'bg-surface-2 text-muted'
-                        }`}
-                      >
-                        <Clock className="w-3 h-3" />
-                        {ago(k.at)}
+                      <div className="flex flex-col items-end gap-1 shrink-0">
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-surface-2 text-muted">
+                          <Clock className="w-3 h-3" />
+                          {ago(k.at)}
+                        </span>
+                        <span
+                          className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
+                            overdue
+                              ? 'bg-rose-500/20 text-rose-400 animate-pulse'
+                              : minsToPromise <= 5 && k.status !== 'Served'
+                                ? 'bg-amber-500/20 text-amber-400'
+                                : 'bg-emerald-500/15 text-emerald-400'
+                          }`}
+                        >
+                          {k.status === 'Served'
+                            ? `Ready by ${fmtTime(k.promisedAt)}`
+                            : overdue
+                              ? `Overdue ${Math.abs(minsToPromise)}m`
+                              : minsToPromise === 0
+                                ? 'Due now'
+                                : `Due in ${minsToPromise}m`}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 mt-2">
+                      <span className="px-2 py-0.5 rounded-full bg-accent-soft text-accent-ink text-[10px] font-bold">
+                        {k.orderType}
+                      </span>
+                      <span className="text-[10px] text-muted">
+                        Ready by {fmtTime(k.promisedAt)}
                       </span>
                     </div>
 

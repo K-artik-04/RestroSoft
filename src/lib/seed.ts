@@ -4,7 +4,7 @@ import {
   sumBy,
   uid,
 } from '@/lib/billing';
-import { PERMS } from '@/lib/constants';
+import { DEFAULT_KOT_ETA_MINUTES, PERMS } from '@/lib/constants';
 import type {
   AttendanceCode,
   Bill,
@@ -51,6 +51,7 @@ export function createSeedData(): RestroData {
     theme: 'dark' as const,
     footer: 'We look forward to serving you again.',
     showPins: false,
+    kotEtaMinutes: { ...DEFAULT_KOT_ETA_MINUTES },
   };
 
   const profile = {
@@ -760,15 +761,19 @@ export function createSeedData(): RestroData {
       by: src === 'QR' ? 'QR Menu' : 'Rahul Singh',
     };
     orders.push(o);
+    const kotAt = now - m * 60000;
     kots.push({
       id: uid('k'),
       no: ++seq.kot,
       orderId: o.id,
       orderNo: o.no,
       table: t ? t.name : 'Takeaway',
+      orderType: o.type,
       items: items.map((i) => ({ name: i.name, qty: i.qty, note: '' })),
       status: ks,
-      at: now - m * 60000,
+      at: kotAt,
+      promisedAt:
+        kotAt + DEFAULT_KOT_ETA_MINUTES[o.type] * 60 * 1000,
       source: src,
     });
   }
