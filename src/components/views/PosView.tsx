@@ -59,6 +59,7 @@ export function PosView({
 
   const [cat, setCat] = useState('All');
   const [query, setQuery] = useState('');
+  const [foodType, setFoodType] = useState<'All' | 'Veg' | 'Non-veg'>('All');
   const [cartDrawer, setCartDrawer] = useState(false);
   const [noteIdx, setNoteIdx] = useState<number | null>(null);
   const [noteText, setNoteText] = useState('');
@@ -86,9 +87,11 @@ export function PosView({
       (m) =>
         m.available !== false &&
         (cat === 'All' || m.cat === cat) &&
+        (foodType === 'All' ||
+          (foodType === 'Veg' ? m.veg !== false : m.veg === false)) &&
         (!q || m.name.toLowerCase().includes(q))
     );
-  }, [cat, data.menu, query]);
+  }, [cat, data.menu, foodType, query]);
 
   const calc = useMemo(
     () => calcBill(pos.items, pos, data.settings),
@@ -419,21 +422,41 @@ export function PosView({
           </span>
         </div>
 
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          {categories.map((c) => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => setCat(c)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition-all cursor-pointer ${
-                cat === c
-                  ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white border-transparent shadow-md shadow-emerald-500/20'
-                  : 'bg-surface border-line text-ink-2 hover:border-emerald-400/60 hover:-translate-y-0.5'
-              }`}
-            >
-              {c}
-            </button>
-          ))}
+        <div className="space-y-2">
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {(['All', 'Veg', 'Non-veg'] as const).map((type) => (
+              <button
+                key={type}
+                type="button"
+                aria-pressed={foodType === type}
+                onClick={() => setFoodType(type)}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition-all cursor-pointer ${
+                  foodType === type
+                    ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white border-transparent shadow-md shadow-emerald-500/20'
+                    : 'bg-surface border-line text-ink-2 hover:border-emerald-400/60 hover:-translate-y-0.5'
+                }`}
+              >
+                {type}
+              </button>
+            ))}
+          </div>
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {categories.map((c) => (
+              <button
+                key={c}
+                type="button"
+                aria-pressed={cat === c}
+                onClick={() => setCat(c)}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition-all cursor-pointer ${
+                  cat === c
+                    ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white border-transparent shadow-md shadow-emerald-500/20'
+                    : 'bg-surface border-line text-ink-2 hover:border-emerald-400/60 hover:-translate-y-0.5'
+                }`}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
@@ -524,7 +547,7 @@ export function PosView({
           })}
           {filteredMenu.length === 0 && (
             <div className="col-span-full bg-surface border border-line rounded-2xl p-8 text-center text-xs text-muted">
-              No dishes match. Try another category or search.
+              No dishes match. Try another food type, category, or search.
             </div>
           )}
         </div>

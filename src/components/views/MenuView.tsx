@@ -61,6 +61,7 @@ export function MenuView() {
 
   const [cat, setCat] = useState('All');
   const [query, setQuery] = useState('');
+  const [foodType, setFoodType] = useState<'All' | 'Veg' | 'Non-veg'>('All');
   const [form, setForm] = useState<DishFormState | null>(null);
 
   const categories = useMemo(() => {
@@ -81,11 +82,13 @@ export function MenuView() {
     return data.menu.filter(
       (m) =>
         (cat === 'All' || m.cat === cat) &&
+        (foodType === 'All' ||
+          (foodType === 'Veg' ? m.veg !== false : m.veg === false)) &&
         (!q ||
           m.name.toLowerCase().includes(q) ||
           m.cat.toLowerCase().includes(q))
     );
-  }, [cat, data.menu, query]);
+  }, [cat, data.menu, foodType, query]);
 
   const openDishModal = (id?: string) => {
     const m = id ? data.menu.find((x) => x.id === id) : undefined;
@@ -195,21 +198,41 @@ export function MenuView() {
         </span>
       </div>
 
-      <div className="flex gap-2 overflow-x-auto pb-1">
-        {['All', ...categories].map((c) => (
-          <button
-            key={c}
-            type="button"
-            onClick={() => setCat(c)}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition cursor-pointer ${
-              cat === c
-                ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white border-transparent shadow-md shadow-emerald-500/20'
-                : 'bg-surface border-line text-ink-2 hover:border-emerald-400/60'
-            }`}
-          >
-            {c}
-          </button>
-        ))}
+      <div className="space-y-2">
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {(['All', 'Veg', 'Non-veg'] as const).map((type) => (
+            <button
+              key={type}
+              type="button"
+              aria-pressed={foodType === type}
+              onClick={() => setFoodType(type)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition cursor-pointer ${
+                foodType === type
+                  ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white border-transparent shadow-md shadow-emerald-500/20'
+                  : 'bg-surface border-line text-ink-2 hover:border-emerald-400/60'
+              }`}
+            >
+              {type}
+            </button>
+          ))}
+        </div>
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {['All', ...categories].map((c) => (
+            <button
+              key={c}
+              type="button"
+              aria-pressed={cat === c}
+              onClick={() => setCat(c)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition cursor-pointer ${
+                cat === c
+                  ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white border-transparent shadow-md shadow-emerald-500/20'
+                  : 'bg-surface border-line text-ink-2 hover:border-emerald-400/60'
+              }`}
+            >
+              {c}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
@@ -292,8 +315,14 @@ export function MenuView() {
 
         {list.length === 0 && (
           <div className="col-span-full bg-surface border border-line rounded-2xl p-10 text-center text-xs text-muted">
-            <b>No dishes yet</b>
-            <div className="mt-1">Add your first dish or import a CSV.</div>
+            <b>
+              {data.menu.length ? 'No dishes match these filters' : 'No dishes yet'}
+            </b>
+            <div className="mt-1">
+              {data.menu.length
+                ? 'Try another food type, category, or search.'
+                : 'Add your first dish or import a CSV.'}
+            </div>
           </div>
         )}
       </div>
